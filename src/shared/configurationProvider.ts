@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { ParsedEnvironmentFile } from '../coreclrDebug/parsedEnvironmentFile';
 import { debugSessionTracker } from '../coreclrDebug/provisionalDebugSessionTracker';
@@ -70,9 +71,103 @@ export class BaseVsDbgConfigurationProvider implements vscode.DebugConfiguration
             return null;
         }
 
+        if (debugConfiguration.type === 'coreclr_mobile') {
+            validateMobileDebugConfiguration(debugConfiguration);
+        }
+
         const brokeredServicePipeName = debugSessionTracker.getBrokeredServicePipeName();
         if (brokeredServicePipeName !== undefined) {
             debugConfiguration.brokeredServicePipeName = brokeredServicePipeName;
+        }
+
+        function validateMobileDebugConfiguration(debugConfiguration: vscode.DebugConfiguration): void {
+            if (debugConfiguration.request !== 'launch') {
+                throw new Error("The 'coreclr_mobile' debugger requires a launch request.");
+            }
+
+            const options: unknown = debugConfiguration.coreClrMobileDebuggerOptions;
+            if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+                throw new Error("The 'coreclr_mobile' debugger requires 'coreClrMobileDebuggerOptions'.");
+            }
+
+            const mobileOptions = options as Record<string, unknown>;
+            if (mobileOptions.ip !== '127.0.0.1') {
+                throw new Error(
+                    "'coreClrMobileDebuggerOptions.ip' must be the ADB-forwarded loopback address '127.0.0.1'."
+                );
+            }
+            if (
+                typeof mobileOptions.port !== 'number' ||
+                !Number.isInteger(mobileOptions.port) ||
+                mobileOptions.port < 1 ||
+                mobileOptions.port > 65535
+            ) {
+                throw new Error("'coreClrMobileDebuggerOptions.port' must be an integer between 1 and 65535.");
+            }
+            if (typeof mobileOptions.platform !== 'string' || !mobileOptions.platform.split(';').includes('android')) {
+                throw new Error("'coreClrMobileDebuggerOptions.platform' must explicitly include 'android'.");
+            }
+            if (mobileOptions.isServer !== false) {
+                throw new Error("'coreClrMobileDebuggerOptions.isServer' must be false.");
+            }
+            if (typeof mobileOptions.assetsPath !== 'string' || !path.isAbsolute(mobileOptions.assetsPath)) {
+                throw new Error(
+                    "'coreClrMobileDebuggerOptions.assetsPath' must be an absolute path to a complete matched Concord/vsdbg deployment."
+                );
+            }
+
+            if (mobileOptions.useUniversalDbi === undefined || mobileOptions.useUniversalDbi === false) {
+                return;
+            }
+            if (mobileOptions.useUniversalDbi !== true) {
+                throw new Error("'coreClrMobileDebuggerOptions.useUniversalDbi' must be a boolean.");
+            }
+
+            const sessionId = parseUint64Option(mobileOptions.sessionId, 'sessionId');
+            if (sessionId === 0n) {
+                throw new Error("'coreClrMobileDebuggerOptions.sessionId' must be nonzero.");
+            }
+
+            const requiredCapabilities = parseUint64Option(mobileOptions.requiredCapabilities, 'requiredCapabilities');
+            const requiredMobileCapabilities = 0x107n;
+            if ((requiredCapabilities & requiredMobileCapabilities) !== requiredMobileCapabilities) {
+                throw new Error(
+                    "'coreClrMobileDebuggerOptions.requiredCapabilities' must include Identity, Modules, ReadMemory, and DebuggerIpc (0x107)."
+                );
+            }
+            parseUint64Option(mobileOptions.requestedCapabilities, 'requestedCapabilities');
+
+            if (
+                typeof mobileOptions.maxPayload !== 'number' ||
+                !Number.isInteger(mobileOptions.maxPayload) ||
+                mobileOptions.maxPayload < 1 ||
+                mobileOptions.maxPayload > 0xffffffff
+            ) {
+                throw new Error("'coreClrMobileDebuggerOptions.maxPayload' must be a positive uint32.");
+            }
+            if (
+                typeof mobileOptions.authenticationToken !== 'string' ||
+                !/^[0-9a-fA-F]{64}$/.test(mobileOptions.authenticationToken) ||
+                /^0{64}$/.test(mobileOptions.authenticationToken)
+            ) {
+                throw new Error(
+                    "'coreClrMobileDebuggerOptions.authenticationToken' must encode a nonzero 32-byte token as 64 hexadecimal characters."
+                );
+            }
+        }
+
+        function parseUint64Option(value: unknown, name: string): bigint {
+            if (typeof value !== 'string' || !/^(?:0[xX][0-9a-fA-F]+|[0-9]+)$/.test(value)) {
+                throw new Error(
+                    `'coreClrMobileDebuggerOptions.${name}' must be a decimal or hexadecimal uint64 string.`
+                );
+            }
+
+            const parsed = BigInt(value);
+            if (parsed > 0xffffffffffffffffn) {
+                throw new Error(`'coreClrMobileDebuggerOptions.${name}' must fit in a uint64.`);
+            }
+            return parsed;
         }
 
         if (debugConfiguration.request === 'launch') {
