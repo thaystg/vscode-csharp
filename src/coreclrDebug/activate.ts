@@ -106,10 +106,16 @@ export async function activate(
         thisExtension.packageJSON,
         thisExtension.extensionPath
     );
-    /** 'clr' type does not have a intial configuration provider, but we need to register it to support the common debugger features listed in {@link BaseVsDbgConfigurationProvider} */
+    /** These types do not have workspace configuration providers, but still need the common debugger features listed in {@link BaseVsDbgConfigurationProvider}. */
     context.subscriptions.push(
         vscode.debug.registerDebugConfigurationProvider(
             'clr',
+            new BaseVsDbgConfigurationProvider(platformInformation, csharpOutputChannel)
+        )
+    );
+    context.subscriptions.push(
+        vscode.debug.registerDebugConfigurationProvider(
+            'coreclr_mobile',
             new BaseVsDbgConfigurationProvider(platformInformation, csharpOutputChannel)
         )
     );

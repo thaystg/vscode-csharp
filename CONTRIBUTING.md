@@ -89,6 +89,14 @@ Results are self-contained evidence, not executable/SDK/cache bundles: verified 
 
 The complete unmodified Concord producer built from `1936807ad9dc0bf85cc6bfbf76c8d34222e11c55` passed local Small/Havit untimed compatibility checks at its direct publish paths; the separate native long-path patch is not required for that observed layout. Earlier fresh measured results used the patched native package and keep that identity. These checks do not establish arbitrary-path or other-host support. macOS arm64 is the only host with prior bounded end-to-end evidence; Windows/Linux/macOS x64 require their own native artifacts and pilots. Cross-repository pins/build instructions remain in the access-restricted [internal-components repository](https://dnceng.visualstudio.com/internal/_git/dotnet-diagnostics-internal-components), at `docs/wasm-debugger-experiments/README.md`, not assumed on its default branch.
 
+#### Android CoreCLR debugging (experimental)
+
+The Android route uses `type: coreclr_mobile` with DAP `request: launch`; native attachment to an already-running Android process happens behind that launch. DAP `request: attach` is not supported. Supply `coreClrMobileDebuggerOptions` with `ip: "127.0.0.1"`, an owned ADB-forwarded integer `port` from 1 through 65535, a semicolon-delimited `platform` containing `android`, `isServer: false`, and an absolute host `assetsPath`. Path validation checks syntax only, not deployment completeness or compatibility.
+
+With `useUniversalDbi: true`, supply decimal or hexadecimal uint64 **strings** for a nonzero `sessionId`, `requiredCapabilities` containing Identity, Modules, ReadMemory and DebuggerIpc (`0x107`), and `requestedCapabilities`. Also supply a positive uint32 `maxPayload` and a fresh nonzero 32-byte `authenticationToken` encoded as 64 hexadecimal characters. The extension forwards the original options without converting the uint64 strings to JavaScript numbers; requested capabilities still require native negotiation.
+
+Use a complete, matched Windows-host Concord/vsdbg executable and engine, host Universal DBI/cDAC and `mscordbi_remote` provider, target metadata/PDB assets, and compatible Android CoreCLR runtime/agent/bootstrap. DBI/cDAC remain host-side; the target supplies memory access and runtime IPC, not a semantic debugger proxy. `assetsPath` does not replace the executable chosen by the shared adapter factory, and the browser prototype package override is not an Android launcher. Never commit tokens, private launch paths or binaries. A successful extension build or unit test is not Android end-to-end qualification; qualify the matched native components on a device separately.
+
 #### Testing
 
 To run all unit tests, execute `npm run test:unit`.
